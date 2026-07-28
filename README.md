@@ -1,30 +1,54 @@
 # Mosaic Core
 
-Mosaic Core is the local personal intelligence layer of the Mosaic ecosystem.
+Mosaic Core is the local personal-intelligence layer of the Mosaic ecosystem. Phase 1 runs directly on the Windows 11 home computer and consumes versioned contracts from the `mosaic-contracts` Git submodule.
 
-## Responsibilities
+## Windows 11 setup
 
-- Long-term memory and indexing
-- Retrieval and source-aware answers
-- Permissions and source management
-- Cross-domain insights across Mosaic applications
-- Local-first processing when the home computer is available
+Requirements:
 
-## Initial architecture
+- Git for Windows
+- Python 3.12 available through the `py` launcher
+- PowerShell 7 or Windows PowerShell 5.1
 
-- Python
-- FastAPI
-- Local model integration
-- RAG and structured memory
-- Source citations
+Clone with the contracts submodule:
 
-## Related repositories
+```powershell
+git clone --recurse-submodules https://github.com/adarcook/mosaic-core.git
+cd mosaic-core
+.\scripts\setup-windows.ps1
+```
 
-- `mosaic-fit` — Android app for nutrition, fitness, swimming, and progress tracking
-- `mosaic-server` — always-on VPS API and orchestration layer
-- `mosaic-contracts` — shared API schemas and domain contracts
-- `mosaic-docs` — system-wide architecture and planning
+For an existing clone:
 
-## Status
+```powershell
+git submodule update --init --recursive
+.\scripts\setup-windows.ps1
+```
 
-Early architecture and planning stage.
+Validate the pinned contracts at any time:
+
+```powershell
+.\scripts\validate-contracts.ps1
+```
+
+Update the submodule to the current `mosaic-contracts/main`, validate it, review the diff, and then commit the changed gitlink:
+
+```powershell
+.\scripts\update-contracts.ps1
+```
+
+The update script deliberately does not create a commit automatically.
+
+## Contract integration
+
+`contracts/mosaic-contracts` is a real Git submodule pinned to a specific commit. Core loads schemas and examples from the local checkout; it never downloads schemas while processing a request.
+
+The initial registry maps:
+
+- `nutrition.meal.recorded` version `1` to `meal-record.v1.schema.json`
+- `nutrition.meal.updated` version `1` to the same payload schema
+- `inventory.consumption.requested` version `1` to `consumption-request.v1.schema.json`
+
+## Current scope
+
+This foundation PR provides local Windows setup, submodule initialization, schema loading, registry lookup, and validation tests. It does not yet expose the sync HTTP endpoint or persist events.
