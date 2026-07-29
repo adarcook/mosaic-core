@@ -1,0 +1,3 @@
+[submodule "contracts/mosaic-contracts"]
+	path = contracts/mosaic-contracts
+	url = https://github.com/adarcook/mosaic-contracts.git
