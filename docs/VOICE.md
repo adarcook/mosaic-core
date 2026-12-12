@@ -4,7 +4,7 @@ One manually started Hebrew turn. Independent of Android, Firebase, memory and t
 
 ## First run
 
-Use a trusted Windows desktop session. Have Git, Python 3.12 x64 with py launcher, current NVIDIA driver, Microsoft Visual C++ x64 runtime and Node 22 LTS (22.16+ with npm) available. Start your existing VoiceBox server with a sampled profile suitable for Hebrew Chatterbox Multilingual. Allow desktop microphone access. Set default input/output devices. Allow several GB for wheels and model downloads.
+Use a trusted Windows desktop session. Have Git, Python 3.12 x64 with py launcher, current NVIDIA driver, Microsoft Visual C++ x64 runtime and Node 24 LTS with npm available. Start your existing VoiceBox server with a sampled profile suitable for Hebrew Chatterbox Multilingual. Allow desktop microphone access. Set default input/output devices. Allow several GB for wheels and model downloads.
 
 From an existing clean mosaic-core checkout in PowerShell:
 
@@ -14,7 +14,7 @@ git switch experiment/second-brain-voice
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-voice.ps1 -Talk -WithN8n
 ```
 
-For a first checkout use `git clone -b experiment/second-brain-voice --recurse-submodules https://github.com/adarcook/mosaic-core.git`, then `cd mosaic-core` and run the PowerShell line. Bypass applies only to that process. The installer reuses setup-windows.ps1 and .venv, installs the voice extra, runs pip check and pytest and invokes check. It installs missing Codex globally via npm and missing n8n only with -WithN8n. Omit -WithN8n to skip that download. It leaves existing installs alone. Sign in via `codex login` if needed and retry check. Use a recent CLI supporting the flags in voice.py. First run may download the ASR and VoiceBox models.
+For a first checkout use `git clone -b experiment/second-brain-voice --recurse-submodules https://github.com/adarcook/mosaic-core.git`, then `cd mosaic-core` and run the PowerShell line. Bypass applies only to that process. The installer reuses setup-windows.ps1 and .venv, installs the voice extra, runs pip check and pytest and invokes check. It installs missing Codex globally via npm and missing n8n only with -WithN8n. n8n 2.50.9 declares Node >=24.0.0. If the optional install fails, keep the npm error output and continue with talk. Check `node -v` and `npm.cmd -v` before retrying `npm.cmd install --global n8n@2.50.9`. Omit -WithN8n to skip that download. It leaves existing installs alone. Sign in via `codex login` if needed and retry check. Use a recent CLI supporting the flags in voice.py. First run may download the ASR and VoiceBox models.
 
 Default VoiceBox port is 17493. For standalone backend on 8000 add `-Port 8000`. A single profile is selected automatically. With multiple profiles the terminal lists names and IDs. Add `-ProfileId ID`. No profile data goes into Git.
 
