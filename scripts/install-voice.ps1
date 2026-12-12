@@ -24,8 +24,23 @@ try {
         if ($LASTEXITCODE) { throw "Codex installation failed. Check Node.js and npm." }
     }
     if ($WithN8n -and -not (Get-Command n8n -ErrorAction SilentlyContinue)) {
-        npm.cmd install --global n8n@2.50.9
-        if ($LASTEXITCODE) { throw "n8n installation failed. Check Node.js and npm." }
+        try {
+            $nodeVersion = node.exe --version
+            if ($LASTEXITCODE -or $nodeVersion -notmatch '^v(\d+)\.') {
+                throw "Cannot determine Node.js version."
+            }
+            if ([int]$Matches[1] -lt 24) {
+                throw "n8n 2.50.9 requires Node.js >=24.0.0. Found $nodeVersion."
+            }
+            Write-Host "Installing n8n 2.50.9 with Node.js $nodeVersion"
+            npm.cmd install --global n8n@2.50.9
+            if ($LASTEXITCODE) {
+                throw "npm exited with code $LASTEXITCODE. See npm errors above."
+            }
+        }
+        catch {
+            Write-Warning "Skipping optional n8n setup. $_ Continuing with voice setup."
+        }
     }
 
     & .\scripts\setup-windows.ps1
