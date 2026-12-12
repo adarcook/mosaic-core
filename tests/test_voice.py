@@ -25,6 +25,19 @@ def test_asr_runtime_imports():
     assert callable(WhisperModel)
 
 
+@pytest.mark.skipif(find_spec("faster_whisper") is None, reason="Voice extra not installed")
+def test_loopback_wav_decodes_at_asr_rate():
+    from faster_whisper.audio import decode_audio
+
+    wav = io.BytesIO()
+    tone = 0.5 * np.sin(2 * np.pi * 440 * np.arange(24000) / 24000)
+    sf.write(wav, tone, 24000, format="WAV")
+    wav.seek(0)
+    samples = decode_audio(wav, sampling_rate=voice.RATE)
+    assert samples.shape == (voice.RATE,)
+    assert np.max(np.abs(samples)) > 0.4
+
+
 def test_asr():
     def recognize(audio, **kwargs):
         assert kwargs["language"] == "he" and kwargs["vad_filter"]
