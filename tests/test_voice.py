@@ -1,4 +1,5 @@
 """Offline checks. All external voice services here are doubles."""
+from importlib.util import find_spec
 import io
 import json
 from pathlib import Path
@@ -12,6 +13,16 @@ from mosaic_core import voice
 httpx = pytest.importorskip("httpx")
 sf = pytest.importorskip("soundfile")
 np = pytest.importorskip("numpy")
+
+
+@pytest.mark.skipif(find_spec("faster_whisper") is None, reason="Voice extra not installed")
+def test_asr_runtime_imports():
+    # A missing transitive dependency must fail, not skip, on Windows.
+    import ctranslate2
+    from faster_whisper import WhisperModel
+
+    assert callable(ctranslate2.get_cuda_device_count)
+    assert callable(WhisperModel)
 
 
 def test_asr():
