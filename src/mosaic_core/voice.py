@@ -10,8 +10,6 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
-import time
-from urllib.parse import quote
 
 MODEL = "ivrit-ai/whisper-large-v3-turbo-ct2"
 RATE = 16000
@@ -88,105 +86,100 @@ def answer(text, context):
         return reply
 
 
-def select_profile(client, requested):
-    response = client.get("/profiles")
-    response.raise_for_status()
-    profiles = response.json()
-    if requested and any(p["id"] == requested for p in profiles):
-        return requested
-    if not requested and len(profiles) == 1:
-        return profiles[0]["id"]
-    for p in profiles:
-        print(p["name"], p["id"])
-    raise RuntimeError("Create a sampled VoiceBox profile or select one with --profile ID.")
+def load_tts():
+    """Use the same acoustic weights, speaker and Hebrew G2P as the Android trial."""
+    from blue_onnx import BlueTTS
+    from huggingface_hub import hf_hub_download
+
+    print("Loading BlueTTS 2.5 and RenikudPlus on CPU (first run downloads weights)...", flush=True)
+    style = "voices/libri_male_6209.json"
+
+    def download(filename):
+        return hf_hub_download(
+            "notmax123/BlueTTS2.5-onnx", filename,
+            revision="468da64b4a51795a7594a3637727dbaf876b6df2",
+        )
+
+    root = Path(download("tts.json")).parent
+    for filename in (
+        "duration_predictor_style.onnx", "text_encoder.onnx", "vector_estimator.onnx",
+        "vocoder.onnx", "stats.npz", "uncond.npz", "vocab.json", style,
+    ):
+        download(filename)
+    renikud = hf_hub_download("notmax123/RenikudPlus", "model.onnx",
+                              revision="679c56ca449d41873fb8ff7711ddf7563d28198f")
+    return BlueTTS(onnx_dir=str(root), style_json=str(root / style), renikud_path=renikud)
 
 
-def synthesize(client, profile, text, timeout=300):
-    response = client.post("/generate", json={
-        "profile_id": profile, "text": text, "engine": "chatterbox", "language": "he",
-    })
-    response.raise_for_status()
-    job = response.json()
-    key = quote(job["id"], safe="")
-    deadline = time.monotonic() + timeout
-    while job.get("status") != "completed":
-        if job.get("status") not in {"generating", "loading_model", "pending", "queued"}:
-            raise RuntimeError("VoiceBox generation failed or incompatible. Check VoiceBox history.")
-        if time.monotonic() >= deadline:
-            raise TimeoutError("VoiceBox timed out. Inspect history before retrying.")
-        time.sleep(0.5)
-        response = client.get("/history/" + key)
-        response.raise_for_status()
-        job = response.json()
-    response = client.get("/audio/" + key)
-    response.raise_for_status()
-    import soundfile
-    samples, rate = soundfile.read(io.BytesIO(response.content), dtype="float32")
-    if not len(samples) or not samples.any():
-        raise RuntimeError("VoiceBox returned empty or silent audio.")
+def synthesize(engine, text):
+    import numpy as np
+
+    samples, rate = engine.synthesize(text, lang="he")
+    if not samples.size or not samples.any() or not np.isfinite(samples).all():
+        raise RuntimeError("BlueTTS returned empty, silent or invalid audio.")
     return samples, rate
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "talk", "n8n"])
-    parser.add_argument("--port", type=int, default=17493)
-    parser.add_argument("--profile")
+    parser.add_argument("mode", choices=["preview", "check", "talk", "n8n"])
     parser.add_argument("--seconds", type=int, choices=range(2, 31), default=8)
     args = parser.parse_args()
-    if args.mode == "check":
+    if args.mode in ("check", "preview"):
         context = "בדיקת תקינות קול בלבד"
     else:
         context = validate_context(input(
             "New context (situation, goal, feedback). Sent to Codex with speech: "
         ))
-    import httpx
     import sounddevice as sd
-    print("Checking VoiceBox, Codex and audio devices...")
-    with httpx.Client(base_url=f"http://127.0.0.1:{args.port}", trust_env=False,
-                      timeout=60) as client:
-        profile = select_profile(client, args.profile)
-        subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)
-        sd.check_input_settings(channels=1, samplerate=RATE, dtype="float32")
-        sd.check_output_settings(channels=1)
-        model = load_asr()
-        if args.mode == "check":
-            import soundfile
-            print("Checking Codex, VoiceBox and CUDA transcription...")
-            reply = answer("אמור רק את המשפט שלום עולם זאת בדיקת שמע בעברית", context)
-            audio, rate = synthesize(client, profile, reply)
-            sd.play(audio, rate, blocking=True)
-            wav = io.BytesIO()
-            soundfile.write(wav, audio, rate, format="WAV")
-            wav.seek(0)
-            heard = transcribe(model, wav)
-            words = set(re.findall("[א-ת]+", reply))
-            if len(words.intersection(re.findall("[א-ת]+", heard))) < 2:
-                raise RuntimeError("Fewer than two Hebrew words matched. Check the voice profile.")
-            print("Audio loopback passed. Confirm sound by ear. Microphone still untested.")
-            return
+    print("Output:", sd.query_devices(kind="output")["name"])
+    if args.mode == "preview":
+        sd.play(*synthesize(load_tts(), "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"),
+                blocking=True)
+        return
 
-        def record(_):
-            print(f"Speak now ({args.seconds}s)", flush=True)
-            return sd.rec(args.seconds * RATE, samplerate=RATE, channels=1,
-                          dtype="float32", blocking=True).ravel()
+    subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)
+    sd.check_input_settings(channels=1, samplerate=RATE, dtype="float32")
+    sd.check_output_settings(channels=1)
+    model = load_asr()
+    engine = load_tts()
+    if args.mode == "check":
+        import soundfile
+        print("Checking Codex, BlueTTS and CUDA transcription...")
+        reply = answer("אמור רק את המשפט שלום עולם זאת בדיקת שמע בעברית", context)
+        audio, rate = synthesize(engine, reply)
+        sd.play(audio, rate, blocking=True)
+        wav = io.BytesIO()
+        soundfile.write(wav, audio, rate, format="WAV")
+        wav.seek(0)
+        heard = transcribe(model, wav)
+        words = set(re.findall("[א-ת]+", reply))
+        if len(words.intersection(re.findall("[א-ת]+", heard))) < 2:
+            raise RuntimeError("Fewer than two Hebrew words matched. Listen to the generated speech.")
+        print("Audio loopback passed. Confirm sound by ear. Microphone still untested.")
+        return
 
-        steps = {
-            "record": record,
-            "asr": lambda audio: transcribe(model, audio),
-            "codex": lambda text: answer(text, context),
-            "voicebox": lambda reply: synthesize(client, profile, reply),
-            "play": lambda audio: sd.play(*audio, blocking=True),
-        }
-        if args.mode == "n8n":
-            from .voice_n8n import serve
-            serve(steps)
-        else:
-            input("Press Enter to start recording...")
-            value = None
-            for name, action in steps.items():
-                print(name, flush=True)
-                value = action(value)
+    def record(_):
+        print(f"Speak now ({args.seconds}s)", flush=True)
+        return sd.rec(args.seconds * RATE, samplerate=RATE, channels=1,
+                      dtype="float32", blocking=True).ravel()
+
+    steps = {
+        "record": record,
+        "asr": lambda audio: transcribe(model, audio),
+        "codex": lambda text: answer(text, context),
+        "tts": lambda reply: synthesize(engine, reply),
+        "play": lambda audio: sd.play(*audio, blocking=True),
+    }
+    if args.mode == "n8n":
+        from .voice_n8n import serve
+        serve(steps)
+    else:
+        input("Press Enter to start recording...")
+        value = None
+        for name, action in steps.items():
+            print(name, flush=True)
+            value = action(value)
 
 
 if __name__ == "__main__":

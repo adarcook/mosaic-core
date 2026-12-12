@@ -92,8 +92,8 @@
       }
     },
     {
-      "name": "voicebox",
-      "id": "voice-voicebox",
+      "name": "tts",
+      "id": "voice-tts",
       "position": [
         880,
         0
@@ -102,7 +102,7 @@
       "typeVersion": 4.2,
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:18761/voicebox",
+        "url": "http://127.0.0.1:18761/tts",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -182,14 +182,14 @@
       "main": [
         [
           {
-            "node": "voicebox",
+            "node": "tts",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "voicebox": {
+    "tts": {
       "main": [
         [
           {

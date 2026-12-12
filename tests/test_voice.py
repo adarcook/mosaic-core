@@ -10,7 +10,6 @@ import pytest
 
 from mosaic_core import voice
 
-httpx = pytest.importorskip("httpx")
 sf = pytest.importorskip("soundfile")
 np = pytest.importorskip("numpy")
 
@@ -70,46 +69,34 @@ def test_codex_boundary(monkeypatch, reply):
             voice.answer(transcript, "תרגול ראיון")
 
 
-def test_profiles():
-    profiles = [{"name": "test", "id": "a"}]
-    with httpx.Client(transport=httpx.MockTransport(
-        lambda req: httpx.Response(200, json=profiles)
-    ), base_url="http://test") as client:
-        assert voice.select_profile(client, None) == "a"
-        profiles.append({"name": "two", "id": "b"})
-        assert voice.select_profile(client, "b") == "b"
-        with pytest.raises(RuntimeError):
-            voice.select_profile(client, None)
+def test_hebrew_synthesis():
+    def speak(text, lang):
+        assert (text, lang) == ("שלום", "he")
+        return np.ones(80), 24000
+
+    samples, rate = voice.synthesize(SimpleNamespace(synthesize=speak), "שלום")
+    assert len(samples) == 80 and rate == 24000
 
 
-@pytest.mark.parametrize("status", ["completed", "generating", "failed", "timeout", "silent"])
-def test_voicebox_double(status, monkeypatch):
-    monkeypatch.setattr(voice.time, "sleep", lambda seconds: None)
-    wav = io.BytesIO()
-    sf.write(wav, np.zeros(80) if status == "silent" else np.ones(80), 24000, format="WAV")
-    paths = []
+@pytest.mark.parametrize("samples", [[], [0, 0], [np.nan], [np.inf]])
+def test_reject_invalid_audio(samples):
+    engine = SimpleNamespace(synthesize=lambda text, lang: (np.array(samples), 24000))
+    with pytest.raises(RuntimeError, match="BlueTTS"):
+        voice.synthesize(engine, "שלום")
 
-    def handle(req):
-        paths.append(req.url.path)
-        if req.url.path == "/generate":
-            assert req.method == "POST"
-            assert json.loads(req.content) == dict(profile_id="a", engine="chatterbox",
-                                                   language="he", text="שלום")
-            state = {"timeout": "generating", "silent": "completed"}.get(status, status)
-            return httpx.Response(200, json={"id": "x", "status": state})
-        if req.url.path == "/history/x":
-            return httpx.Response(200, json={"id": "x", "status": "completed"})
-        assert req.url.path == "/audio/x"
-        return httpx.Response(200, content=wav.getvalue())
 
-    with httpx.Client(transport=httpx.MockTransport(handle), base_url="http://test") as client:
-        if status in ("failed", "silent", "timeout"):
-            with pytest.raises(TimeoutError if status == "timeout" else RuntimeError):
-                voice.synthesize(client, "a", "שלום", timeout=0)
-        else:
-            samples, rate = voice.synthesize(client, "a", "שלום")
-            assert len(samples) == 80 and rate == 24000
-            assert ("/history/x" in paths) == (status == "generating")
+def test_preview_skips_asr_codex_and_mic(monkeypatch):
+    played = []
+    device = SimpleNamespace(
+        query_devices=lambda kind: {"name": "speaker"},
+        play=lambda samples, rate, blocking: played.append((rate, blocking)),
+    )
+    monkeypatch.setitem(voice.sys.modules, "sounddevice", device)
+    monkeypatch.setattr(voice.sys, "argv", ["voice", "preview"])
+    engine = SimpleNamespace(synthesize=lambda text, lang: (np.ones(80), 24000))
+    monkeypatch.setattr(voice, "load_tts", lambda: engine)
+    voice.main()
+    assert played == [(24000, True)]
 
 
 @pytest.mark.parametrize("context", ["", "   ", "א" * 1201])
@@ -126,12 +113,13 @@ def test_new_context_on_each_start(mode, monkeypatch):
         voice.main()
 
 
-@pytest.mark.parametrize("mode", ["talk", "check", "mismatch"])
+@pytest.mark.parametrize("mode", ["talk", "check", "mismatch", "n8n"])
 def test_orchestration(monkeypatch, mode):
     """Full direct orchestration with synthetic audio and stand-in services."""
     events = []
     responses = iter(["ראיון", "", "גיטרה", ""])
     devices = SimpleNamespace(
+        query_devices=lambda kind: {"name": "speaker"},
         check_input_settings=lambda **kw: None,
         check_output_settings=lambda **kw: None,
         rec=lambda *a, **kw: np.ones(100),
@@ -139,15 +127,24 @@ def test_orchestration(monkeypatch, mode):
     )
     monkeypatch.setitem(voice.sys.modules, "sounddevice", devices)
     monkeypatch.setattr("builtins.input", lambda prompt: next(responses))
-    command = "talk" if mode == "talk" else "check"
+    command = "check" if mode == "mismatch" else mode
     monkeypatch.setattr(voice.sys, "argv", ["voice", command])
-    monkeypatch.setattr(voice, "select_profile", lambda *args: "sample")
+    monkeypatch.setattr(voice, "load_tts", lambda: None)
     monkeypatch.setattr(voice, "codex_command", lambda: ["codex"])
     monkeypatch.setattr(subprocess, "run", lambda *a, **kw: None)
     monkeypatch.setattr(voice, "load_asr", lambda: None)
     monkeypatch.setattr(voice, "transcribe", lambda model, audio: "שלום")
     monkeypatch.setattr(voice, "answer", lambda text, ctx: events.append((text, ctx)) or "היי")
     monkeypatch.setattr(voice, "synthesize", lambda *args: (np.ones(10), 24000))
+    if command == "n8n":
+        from mosaic_core import voice_n8n
+        from unittest.mock import Mock
+
+        serve = Mock(side_effect=verify_workflow)
+        monkeypatch.setattr(voice_n8n, "serve", serve)
+        voice.main()
+        serve.assert_called_once()
+        return
     if command == "check":
         monkeypatch.setattr(voice, "answer", lambda *args: "שלום עולם")
         def recognize(model, wav):
@@ -166,3 +163,18 @@ def test_orchestration(monkeypatch, mode):
     voice.main()
     voice.main()
     assert events == [("שלום", "ראיון"), "play", ("שלום", "גיטרה"), "play"]
+
+
+def verify_workflow(steps):
+    workflow = json.loads((Path(__file__).parents[1] / "docs/voice.n8n.json").read_text())
+    nodes = {node["name"]: node for node in workflow["nodes"]}
+    assert list(steps) == ["record", "asr", "codex", "tts", "play"]
+    previous = "Start"
+    for name in steps:
+        edge = workflow["connections"][previous]["main"][0][0]
+        assert edge["node"] == name
+        params = nodes[name]["parameters"]
+        assert params["url"] == "http://127.0.0.1:18761/" + name
+        assert params["method"] == "POST"
+        previous = name
+

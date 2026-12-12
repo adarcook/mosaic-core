@@ -20,7 +20,10 @@ voice = [
   "ctranslate2==4.6.3",
   "sounddevice>=0.5,<0.6",
   "soundfile>=0.13,<0.15",
-  "httpx>=0.28,<1",
+  # Android voice baseline uses BlueTTS 2.5, unavailable as a PyPI release.
+  "blue-onnx @ https://github.com/maxmelichov/BlueTTS/archive/0e38dbf08ed53f85863d1eab092bd9572c53a503.zip#sha256=ca804330ce373a347e1774eb09742dd2bf4c732da8a6f7a4b9cda47d091db247",
+  "renikud-plus==0.3.0",
+  "huggingface-hub>=0.26",
   "numpy>=1.26,<3",
   "nvidia-cublas-cu12==12.8.4.1; sys_platform == 'win32'",
   "nvidia-cudnn-cu12==9.10.2.21; sys_platform == 'win32'",
@@ -28,6 +31,9 @@ voice = [
 dev = [
   "pytest>=8.3,<9",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mosaic_core"]

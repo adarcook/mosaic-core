@@ -1,8 +1,6 @@
 # Run from a checkout of experiment/second-brain-voice.
 [CmdletBinding()]
 param(
-    [ValidateRange(1,65535)][int]$Port = 17493,
-    [string]$ProfileId,
     [switch]$WithN8n,
     [switch]$Talk
 )
@@ -53,13 +51,11 @@ try {
     & $python -m pytest -q
     if ($LASTEXITCODE) { throw "Tests failed." }
 
-    $options = @("--port", "$Port")
-    if ($ProfileId) { $options += @("--profile", $ProfileId) }
-    Write-Host "Check sends a fixed Hebrew test phrase to Codex and plays VoiceBox audio."
-    & $python -m mosaic_core.voice check @options
+    Write-Host "Check sends a fixed Hebrew test phrase to Codex and plays BlueTTS audio."
+    & $python -m mosaic_core.voice check
     if ($LASTEXITCODE) { throw "Voice check failed. See docs/VOICE.md for retry commands." }
     if ($Talk) {
-        & $python -m mosaic_core.voice talk @options
+        & $python -m mosaic_core.voice talk
         if ($LASTEXITCODE) { throw "Voice turn failed." }
     }
 }
