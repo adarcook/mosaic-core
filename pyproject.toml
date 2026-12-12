@@ -13,6 +13,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+voice = [
+  "faster-whisper==1.2.1",
+  "ctranslate2==4.6.0",
+  "sounddevice>=0.5,<0.6",
+  "soundfile>=0.13,<0.15",
+  "httpx>=0.28,<1",
+  "numpy>=1.26,<3",
+  "nvidia-cublas-cu12==12.8.4.1; sys_platform == 'win32'",
+  "nvidia-cudnn-cu12==9.10.2.21; sys_platform == 'win32'",
+]
 dev = [
   "pytest>=8.3,<9",
 ]

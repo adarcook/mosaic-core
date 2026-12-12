@@ -1,0 +1,207 @@
+{
+  "name": "Mosaic Hebrew voice",
+  "active": false,
+  "nodes": [
+    {
+      "name": "Start",
+      "id": "voice-Start",
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {}
+    },
+    {
+      "name": "record",
+      "id": "voice-record",
+      "position": [
+        220,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/record",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mosaic",
+              "value": "voice"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 420000
+        }
+      }
+    },
+    {
+      "name": "asr",
+      "id": "voice-asr",
+      "position": [
+        440,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/asr",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mosaic",
+              "value": "voice"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 420000
+        }
+      }
+    },
+    {
+      "name": "codex",
+      "id": "voice-codex",
+      "position": [
+        660,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/codex",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mosaic",
+              "value": "voice"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 420000
+        }
+      }
+    },
+    {
+      "name": "voicebox",
+      "id": "voice-voicebox",
+      "position": [
+        880,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/voicebox",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mosaic",
+              "value": "voice"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 420000
+        }
+      }
+    },
+    {
+      "name": "play",
+      "id": "voice-play",
+      "position": [
+        1100,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:18761/play",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Mosaic",
+              "value": "voice"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 420000
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "record": {
+      "main": [
+        [
+          {
+            "node": "asr",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "asr": {
+      "main": [
+        [
+          {
+            "node": "codex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "codex": {
+      "main": [
+        [
+          {
+            "node": "voicebox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "voicebox": {
+      "main": [
+        [
+          {
+            "node": "play",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
