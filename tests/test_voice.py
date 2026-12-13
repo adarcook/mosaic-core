@@ -407,3 +407,26 @@ def test_custom_preview_preserves_last_sample(monkeypatch, rate):
     voice.main()
     assert len(played) == 1 and played[0][1] == 0.75
     np.testing.assert_array_equal(played[0][2:], np.zeros(rate // 2))
+
+
+@pytest.fixture(autouse=True)
+def isolated_output(monkeypatch):
+    monkeypatch.delenv("MOSAIC_OUTPUT_DEVICE", raising=False)
+
+
+@pytest.mark.parametrize("choice", ["6", "Headphones (Test) (MME)", "0", "9"])
+def test_output_override_preserves_microphone(choice):
+    from unittest.mock import Mock
+
+    devices = [dict(name="mic", max_output_channels=0)] * 6
+    devices.append(dict(name="Headphones (Test)", max_output_channels=2, hostapi=0))
+    sd = SimpleNamespace(query_devices=lambda: devices, check_output_settings=Mock(),
+                         query_hostapis=lambda: [{"name": "MME"}],
+                         default=SimpleNamespace(device={"input": 2, "output": 4}))
+    if choice in ("0", "9"):
+        with pytest.raises(ValueError):
+            voice.select_output(sd, choice)
+        assert sd.default.device["output"] == 4
+    else:
+        voice.select_output(sd, choice)
+        assert sd.default.device == {"input": 2, "output": 6}
