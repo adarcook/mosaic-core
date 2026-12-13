@@ -257,3 +257,76 @@ def test_recording_bounds(monkeypatch, seconds):
     with pytest.raises(SystemExit) as error:
         voice.main()
     assert error.value.code == 2
+
+
+def test_live_lecture(monkeypatch):
+    """Use the real worker and queue. Inject new audio during both Codex and review."""
+    from contextlib import contextmanager
+    from threading import Event
+
+    ready = Event()
+    questions = []
+    lengths = []
+    stream = SimpleNamespace(PortAudioError=RuntimeError)
+
+    def emit(number):
+        stream.callback(np.full((8000, 1), number, dtype="float32"), 8000, None, None)
+
+    @contextmanager
+    def open_stream(**kwargs):
+        stream.callback = kwargs["callback"]
+        assert kwargs["blocksize"] == 8000
+        yield
+
+    def recognize(model, audio, allow_silence):
+        assert allow_silence
+        lengths.append(len(audio))
+        ready.set()
+        return " ".join(str(int(n)) for n in audio[::8000] if n)
+
+    def ask(text, context, *, lecture):
+        assert lecture and context == "מתמטיקה"
+        questions.append(text)
+        emit(3)
+        return "מדוע?"
+
+    def commands():
+        emit(0)
+        yield ""  # Silence does not call Codex.
+        ready.clear()
+        for _ in range(24):
+            emit(1)
+        assert ready.wait(3)  # Transcription starts before the question request.
+        emit(2)
+        yield ""
+        yield ""
+        yield "q"
+
+    commands_iter = commands()
+    stream.InputStream = open_stream
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands_iter))
+    monkeypatch.setattr(voice, "transcribe", recognize)
+    monkeypatch.setattr(voice, "answer", ask)
+    monkeypatch.setattr(voice, "synthesize", lambda engine, text: text)
+    monkeypatch.setattr(voice, "review_audio", lambda sd, audio: emit(4))
+    voice.lecture_session(stream, None, None, "מתמטיקה")
+    first = "1 " * 24 + "2"
+    assert questions == [first, first + " 3 4"]
+    assert lengths == [8000, 192000, 8000, 16000]
+
+
+def test_lecture_worker_error_stops_question(monkeypatch):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def open_stream(**kwargs):
+        kwargs["callback"](np.ones((8000, 1)), 8000, None, None)
+        yield
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("ASR failure")
+
+    monkeypatch.setattr(voice, "transcribe", fail)
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    with pytest.raises(RuntimeError, match="ASR failure"):
+        voice.lecture_session(SimpleNamespace(InputStream=open_stream), None, None, "הרצאה")

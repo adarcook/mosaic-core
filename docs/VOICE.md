@@ -1,6 +1,6 @@
 # Hebrew desktop voice experiment · Windows 11
 
-One turn per process. Type a fresh context, speak, then hear a short answer. The local microphone feeds ivrit-ai CT2 on CUDA. Codex CLI processes the text. BlueTTS 2.5 and RenikudPlus run locally on CPU and play through the Windows default output. No VoiceBox server, voice profile or cloning is involved. Existing VoiceBox data stays untouched. The experiment is independent of Android, Firebase and the memory roadmap.
+Talk and n8n use one turn per process. Lecture keeps listening between questions. Type a fresh context, speak, then hear a short answer. The local microphone feeds ivrit-ai CT2 on CUDA. Codex CLI processes the text. BlueTTS 2.5 and RenikudPlus run locally on CPU and play through the Windows default output. No VoiceBox server, voice profile or cloning is involved. Existing VoiceBox data stays untouched. The experiment is independent of Android, Firebase and the memory roadmap.
 
 ## Upgrade an existing voice checkout
 
@@ -44,7 +44,20 @@ Every talk or n8n run asks for a new one-line context (1–1200 characters). Des
 
 Press Enter in talk, wait for Speak now, record for the selected duration and listen. Use --seconds 2 through 1800 (default 8). A full 30-minute mono float32 recording at 16 kHz uses 115.2 MB before ASR working memory. Audio stays in RAM without checkpoints. Start with 600 seconds for a lecture. No persistent memory or automatic learning. Ctrl+C stops local work but cannot recall a request already sent.
 
-## Lecture review
+## Live lecture (direct CLI)
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 -m mosaic_core.voice lecture
+```
+
+Enter a fresh context such as “הרצאה על השערת רימן. התמקד בקשר שבין האפסים של פונקציית זטא להתפלגות המספרים הראשוניים, רק אם המרצה הזכיר אותו.” Capture starts at Listening. Use only where recording and sending the transcript to Codex are allowed.
+
+- Enter requests one question. The ASR worker processes 12-second chunks, flushes pending audio up to the last delivered half-second block and sends the accumulated transcript and context to Codex. No previous generated answers are added. Every request resends the transcript. Very long lectures may exceed model context or time limits.
+- The stream stays open during generation and review. Choose headphones first. Enter repeats, another device number plays there, q leaves review. At the listening prompt, Enter asks again and q ends the session. Ctrl+C cancels. A request already sent cannot be recalled.
+- There is no fixed duration. Pending raw audio is bounded to about a minute plus the current chunk. Overrun or ASR failure stops capture with a warning. Press Enter to leave a pending prompt. No file or recovery checkpoint is written. Exiting discards unsent audio and text.
+- Chunk boundaries may split words. The microphone may pick up speaker playback. Use headphones and ensure the mic hears the lecturer. This mode does not use n8n or --seconds.
+
+## Fixed-duration lecture review
 
 ```powershell
 & $python -m mosaic_core.voice talk --seconds 120 --review
@@ -84,3 +97,5 @@ The [BlueTTS Python source](https://github.com/maxmelichov/BlueTTS/tree/0e38dbf0
 - Real BlueTTS 2.5 generated two 44.1 kHz WAVs. Real ivrit-ai CT2 CPU INT8 transcribed the diagnostic as “שלום עולם זאת בדיקת שמע בעברית.” and the greeting as “שלום, קוראים לי מוזייק, איך אפשר לעזור לך היום?” (name spelling varied). Cached synthesis also succeeded with HF_HUB_OFFLINE=1. Recognition is not a human listening assessment.
 - Replayed the updated workflow's five HTTP requests against the adapter. All returned 200 with real TTS, stubbed recording, ASR, Codex and playback. The renamed workflow has not been executed inside n8n here.
 - Still pending on Windows: install, speaker and microphone, RTX 4070 transcription, live Codex round trip with BlueTTS, and n8n editor run. No roadmap completion claimed.
+
+Live lecture validation: 38 pytest tests passed on Linux, including the actual queue and worker with synthetic input and stubbed inference. Windows headset capture during playback, sustained CUDA throughput and real Codex questions remain desktop checks.
