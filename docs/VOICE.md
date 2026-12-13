@@ -56,6 +56,7 @@ The adapter binds to 127.0.0.1:18761. Header and stage checks do not authenticat
 ## Data and troubleshooting
 
 - ASR and TTS audio stay local. The context and transcript go to the configured Codex service (normally cloud) via stdin. Ephemeral mode, ignored user config, temporary working directory, read-only sandbox and disabled shell limit exposure. Use non-sensitive examples.
+- On Windows the voice CLI starts Python in UTF-8 mode when needed because BlueTTS reads vocab.json with the default encoding. For older checkouts use `& $python -X utf8 -m mosaic_core.voice preview`. No system locale or model edits are needed.
 - CUDA failure: check nvidia-smi, driver, available VRAM and pip check. No ASR CPU fallback. The venv supplies CUDA 12 cuBLAS and cuDNN 9 DLLs.
 - Codex failure: check codex login status, codex exec --help, writable Codex home and connectivity. Update the CLI if flags are missing. Raw stderr can contain the prompt and is withheld.
 - Model fetch failure: verify GitHub access for the pinned Python archive and Hugging Face access for initial downloads. Re-run preview to reuse the cache. No phone files are needed.

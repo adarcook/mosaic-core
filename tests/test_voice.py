@@ -37,6 +37,24 @@ def test_loopback_wav_decodes_at_asr_rate():
     assert np.max(np.abs(samples)) > 0.4
 
 
+def test_windows_cli_selects_utf8_once(monkeypatch):
+    args = ["voice", "talk", "--seconds", "12"]
+    fake_sys = SimpleNamespace(platform="win32", flags=SimpleNamespace(utf8_mode=0),
+                               executable="python.exe", argv=args)
+    monkeypatch.setattr(voice, "sys", fake_sys)
+    calls = []
+    monkeypatch.setattr(subprocess, "call", lambda cmd: calls.append(cmd) or 7)
+    monkeypatch.setattr(voice, "main", lambda: calls.append("main"))
+
+    with pytest.raises(SystemExit) as result:
+        voice.cli()
+    assert result.value.code == 7
+    assert calls == [["python.exe", "-X", "utf8", "-m", "mosaic_core.voice", *args[1:]]]
+    fake_sys.flags.utf8_mode = 1
+    voice.cli()
+    assert calls[-1] == "main"
+
+
 def test_asr():
     def recognize(audio, **kwargs):
         assert kwargs["language"] == "he" and kwargs["vad_filter"]

@@ -182,9 +182,18 @@ def main():
             value = action(value)
 
 
+def cli():
+    # BlueTTS opens UTF-8 JSON using Python's default encoding. On Windows
+    # select UTF-8 before prompting or loading models, only for this command.
+    if sys.platform == "win32" and not sys.flags.utf8_mode:
+        command = [sys.executable, "-X", "utf8", "-m", "mosaic_core.voice", *sys.argv[1:]]
+        raise SystemExit(subprocess.call(command))
+    main()
+
+
 if __name__ == "__main__":
     try:
-        main()
+        cli()
     except Exception as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         sys.exit(1)
