@@ -176,21 +176,24 @@ def review_audio(sd, audio):
             return
 
 
-def select_output(sd, selection):
+def select_device(sd, kind, selection):
     hosts = sd.query_hostapis()
     matches = []
     for index, device in enumerate(sd.query_devices()):
-        if device["max_output_channels"] > 0:
+        if device[f"max_{kind}_channels"] > 0:
             label = f"{device['name']} ({hosts[device['hostapi']]['name']})"
             if selection == str(index) or selection.casefold() == label.casefold():
                 matches.append(index)
     if len(matches) != 1:
-        raise ValueError("Output missing or ambiguous. List devices with python -m sounddevice.")
-    sd.check_output_settings(device=matches[0], channels=1, samplerate=44100, dtype="float32")
-    sd.default.device["output"] = matches[0]
+        raise ValueError(f"{kind} missing or ambiguous. List devices with python -m sounddevice.")
+    if kind == "output":
+        sd.check_output_settings(device=matches[0], channels=1, samplerate=44100, dtype="float32")
+    else:
+        sd.check_input_settings(device=matches[0], channels=1, samplerate=RATE, dtype="float32")
+    sd.default.device[kind] = matches[0]
 
 
-def setup_lecture_audio(sd, output_selected=False):
+def setup_lecture_audio(sd, output_selected=False, input_selected=False):
     """Set process-local defaults once for capture, playback and replays."""
     import numpy as np
 
@@ -215,7 +218,8 @@ def setup_lecture_audio(sd, output_selected=False):
             print("Choose a number from the list.")
 
     while True:
-        mic = choose("input", "Microphone")
+        mic = sd.default.device["input"] if input_selected else choose("input", "Microphone")
+        input_selected = False  # Offer manual selection if the signal check fails.
         try:
             print("Checking input for 2 seconds. Let the microphone hear the lecture...", flush=True)
             sample = sd.rec(2 * RATE, device=mic, channels=1, samplerate=RATE,
@@ -346,6 +350,7 @@ def main():
                         help="Allow Enter to replay on the default output")
     parser.add_argument("--prompt-text", action="store_true",
                         help="Type a local preview sentence without calling Codex")
+    parser.add_argument("--input-device", default=os.getenv("MOSAIC_INPUT_DEVICE"))
     parser.add_argument("--output-device", default=os.getenv("MOSAIC_OUTPUT_DEVICE"),
                         help="Output index or exact device name with host API in parentheses")
     args = parser.parse_args()
@@ -369,9 +374,12 @@ def main():
         ))
     import sounddevice as sd
     if args.output_device is not None:
-        select_output(sd, args.output_device)
+        select_device(sd, "output", args.output_device)
+    if args.input_device is not None and args.mode != "preview":
+        select_device(sd, "input", args.input_device)
     if args.mode == "lecture":
-        setup_lecture_audio(sd, output_selected=args.output_device is not None)
+        setup_lecture_audio(sd, output_selected=args.output_device is not None,
+                            input_selected=args.input_device is not None)
     print("Output:", sd.query_devices(kind="output")["name"])
     if args.mode == "preview":
         text = "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"

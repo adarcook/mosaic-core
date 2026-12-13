@@ -2,7 +2,7 @@
 
 Talk and n8n use one turn per process. Lecture keeps listening between questions. Type a fresh context, speak, then hear a short answer. The local microphone feeds ivrit-ai CT2 on CUDA. Codex CLI processes the text. BlueTTS 2.5 and RenikudPlus run locally on CPU and play through the selected lecture output or the Windows default in other modes. No VoiceBox server, voice profile or cloning is involved. Existing VoiceBox data stays untouched. The experiment is independent of Android, Firebase and the memory roadmap.
 
-Use `--output-device 6` or an exact label such as `--output-device "Speakers (Example) (MME)"` in any mode. Set MOSAIC_OUTPUT_DEVICE in the terminal to reuse it across commands. An explicit flag takes precedence. This skips the lecture speaker prompt and keeps microphone selection separate. Missing or ambiguous outputs stop playback.
+Set the microphone independently with `--input-device` or MOSAIC_INPUT_DEVICE using its index or exact label. The lecture signal check still runs. Use `--output-device 6` or an exact label such as `--output-device "Speakers (Example) (MME)"` in any mode. Set MOSAIC_OUTPUT_DEVICE in the terminal to reuse it across commands. An explicit flag takes precedence. This skips the lecture speaker prompt and keeps microphone selection separate. Missing or ambiguous outputs stop playback.
 
 ## Upgrade an existing voice checkout
 

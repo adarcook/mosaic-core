@@ -411,6 +411,7 @@ def test_custom_preview_preserves_last_sample(monkeypatch, rate):
 
 @pytest.fixture(autouse=True)
 def isolated_output(monkeypatch):
+    monkeypatch.delenv("MOSAIC_INPUT_DEVICE", raising=False)
     monkeypatch.delenv("MOSAIC_OUTPUT_DEVICE", raising=False)
 
 
@@ -425,8 +426,22 @@ def test_output_override_preserves_microphone(choice):
                          default=SimpleNamespace(device={"input": 2, "output": 4}))
     if choice in ("0", "9"):
         with pytest.raises(ValueError):
-            voice.select_output(sd, choice)
+            voice.select_device(sd, "output", choice)
         assert sd.default.device["output"] == 4
     else:
-        voice.select_output(sd, choice)
+        voice.select_device(sd, "output", choice)
         assert sd.default.device == {"input": 2, "output": 6}
+
+def test_separate_lecture_devices_without_prompts():
+    from unittest.mock import Mock
+
+    devices = [dict(name=name, max_input_channels=i == 0, max_output_channels=i == 1, hostapi=0)
+               for i, name in enumerate(["Headset Microphone (Example", "Speakers (Example)"])]
+    sd = SimpleNamespace(query_devices=lambda: devices, query_hostapis=lambda: [{"name": "MME"}],
+                         default=SimpleNamespace(device={}), check_input_settings=Mock(),
+                         check_output_settings=Mock(), rec=Mock(return_value=np.ones(10)))
+    voice.select_device(sd, "input", "Headset Microphone (Example (MME)")
+    voice.select_device(sd, "output", "Speakers (Example) (MME)")
+    voice.setup_lecture_audio(sd, input_selected=True, output_selected=True)
+    assert sd.default.device == {"input": 0, "output": 1}
+    assert sd.rec.call_args.kwargs["device"] == 0
