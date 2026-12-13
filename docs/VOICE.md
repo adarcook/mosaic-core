@@ -42,7 +42,19 @@ Every talk or n8n run asks for a new one-line context (1–1200 characters). Des
 - אני מתכונן לראיון SQL. תן רמז אחד לשיפור התשובה שלי בלי לפתור במקומי.
 - אני מתרגל הסבר לילד בן שבע. הצע ניסוח פשוט יותר לדוגמה שאומר.
 
-Press Enter in talk, wait for Speak now, speak for up to eight seconds and listen. Use --seconds 2 through 30. No persistent memory or automatic learning. Ctrl+C stops local work but cannot recall a request already sent.
+Press Enter in talk, wait for Speak now, record for the selected duration and listen. Use --seconds 2 through 300 (default 8). No persistent memory or automatic learning. Ctrl+C stops local work but cannot recall a request already sent.
+
+## Lecture review
+
+```powershell
+& $python -m mosaic_core.voice talk --seconds 120 --review
+```
+
+Enter a fresh context such as “הקשב למקטע על השערת רימן. נסח שאלה אחת קצרה למרצה על טענה שנאמרה במקטע, בלי לענות עליה. אם חסר מידע, אמור זאת.” Use only where recording and sending the transcript to Codex are permitted. The default microphone must hear the lecture. Recording runs for the entire interval before transcription begins.
+
+With --review nothing plays automatically. Select headphones by their listed output number. Enter repeats on the last successful device. Choose a speaker number to play publicly. Each selection plays immediately. Use q to exit and release the in-memory audio. Replays never re-record, contact Codex or synthesize again. This does not inject audio into a meeting microphone.
+
+The same flags work with n8n. The play node hands off to the local terminal and the workflow closes before selection, so the replay prompt has no HTTP timeout. No reimport is needed for an existing BlueTTS workflow.
 
 ## Local n8n
 

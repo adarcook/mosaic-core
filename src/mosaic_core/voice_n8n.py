@@ -46,3 +46,4 @@ def serve(steps, port=18761, idle=120):
                 raise failure
             if current is before:
                 raise RuntimeError("No valid stage received. Restart the turn.")
+    return value  # Local result only. HTTP responses contain timing data.

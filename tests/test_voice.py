@@ -196,3 +196,63 @@ def verify_workflow(steps):
         assert params["method"] == "POST"
         previous = name
 
+
+
+@pytest.mark.parametrize("mode", ["talk", "n8n"])
+@pytest.mark.parametrize("seconds", [120, 300])
+def test_lecture_review(monkeypatch, mode, seconds):
+    from unittest.mock import Mock
+    from mosaic_core import voice_n8n
+
+    devices = [{"name": name, "max_output_channels": channels}
+               for name, channels in [("mic", 0), ("headset", 2), ("speaker", 2)]]
+    sd = SimpleNamespace(query_devices=lambda: devices, check_input_settings=Mock(),
+                         rec=Mock(return_value=np.zeros(10)), play=Mock())
+    monkeypatch.setitem(voice.sys.modules, "sounddevice", sd)
+    monkeypatch.setattr(voice.sys, "argv", ["voice", mode, "--seconds", str(seconds), "--review"])
+    monkeypatch.setattr(voice, "codex_command", lambda: ["codex"])
+    monkeypatch.setattr(subprocess, "run", Mock())
+    monkeypatch.setattr(voice, "load_asr", Mock())
+    monkeypatch.setattr(voice, "load_tts", Mock())
+    monkeypatch.setattr(voice, "transcribe", Mock(return_value="הרצאה"))
+    monkeypatch.setattr(voice, "answer", Mock(return_value="מדוע?"))
+    samples = np.ones(80)
+    monkeypatch.setattr(voice, "synthesize", Mock(return_value=(samples, 44100)))
+
+    def dispatch(steps):
+        value = None
+        for step in steps.values():
+            value = step(value)
+        return value
+
+    monkeypatch.setattr(voice_n8n, "serve", dispatch)
+    def responses():
+        yield "שאל שאלה אחת"
+        if mode == "talk":
+            yield ""
+        yield ""  # No first device selected.
+        yield "0"  # Input only.
+        sd.play.assert_not_called()
+        yield "1"
+        yield ""
+        yield "2"
+        yield "q"
+
+    inputs = responses()
+    monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
+    voice.main()
+    sd.rec.assert_called_once()
+    assert sd.rec.call_args.args[0] == seconds * voice.RATE
+    voice.transcribe.assert_called_once()
+    voice.answer.assert_called_once()
+    voice.synthesize.assert_called_once()
+    assert [call.kwargs["device"] for call in sd.play.call_args_list] == [1, 1, 2]
+    assert all(call.args[0] is samples for call in sd.play.call_args_list)
+
+
+@pytest.mark.parametrize("seconds", ["1", "301"])
+def test_recording_bounds(monkeypatch, seconds):
+    monkeypatch.setattr(voice.sys, "argv", ["voice", "talk", "--seconds", seconds])
+    with pytest.raises(SystemExit) as error:
+        voice.main()
+    assert error.value.code == 2

@@ -120,11 +120,47 @@ def synthesize(engine, text):
     return samples, rate
 
 
+def review_audio(sd, audio):
+    """Require an explicit first output. Replay only the already synthesized audio."""
+    outputs = {i: d["name"] for i, d in enumerate(sd.query_devices())
+               if d["max_output_channels"] > 0}
+    if not outputs:
+        raise RuntimeError("No output device available.")
+    for number, name in outputs.items():
+        print(f"{number}: {name}")
+    last = None
+    while True:
+        prompt = "Output number or q to quit: " if last is None else (
+            f"Enter to replay on {last}, another output number, or q to quit: "
+        )
+        choice = input(prompt).strip().lower()
+        if choice == "q":
+            return
+        if not choice and last is not None:
+            device = last
+        elif choice.isdecimal() and int(choice) in outputs:
+            device = int(choice)
+        else:
+            print("Choose a listed output number.")
+            continue
+        try:
+            print(f"Playing on {outputs[device]}")
+            sd.play(*audio, device=device, blocking=True)
+            last = device
+        except (sd.PortAudioError, ValueError) as error:
+            print(f"Playback failed: {error}")
+            last = None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "check", "talk", "n8n"])
-    parser.add_argument("--seconds", type=int, choices=range(2, 31), default=8)
+    parser.add_argument("--seconds", type=int, choices=range(2, 301), metavar="2-300", default=8)
+    parser.add_argument("--review", action="store_true",
+                        help="Choose output before playback and replay in the terminal")
     args = parser.parse_args()
+    if args.review and args.mode not in ("talk", "n8n"):
+        parser.error("--review requires talk or n8n")
     if args.mode in ("check", "preview"):
         context = "בדיקת תקינות קול בלבד"
     else:
@@ -132,7 +168,8 @@ def main():
             "New context (situation, goal, feedback). Sent to Codex with speech: "
         ))
     import sounddevice as sd
-    print("Output:", sd.query_devices(kind="output")["name"])
+    if not args.review:
+        print("Output:", sd.query_devices(kind="output")["name"])
     if args.mode == "preview":
         sd.play(*synthesize(load_tts(), "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"),
                 blocking=True)
@@ -140,7 +177,8 @@ def main():
 
     subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)
     sd.check_input_settings(channels=1, samplerate=RATE, dtype="float32")
-    sd.check_output_settings(channels=1)
+    if not args.review:
+        sd.check_output_settings(channels=1)
     model = load_asr()
     engine = load_tts()
     if args.mode == "check":
@@ -164,22 +202,29 @@ def main():
         return sd.rec(args.seconds * RATE, samplerate=RATE, channels=1,
                       dtype="float32", blocking=True).ravel()
 
+    def play(audio):
+        if args.review:
+            return audio  # Wait for the terminal after the n8n listener closes.
+        sd.play(*audio, blocking=True)
+
     steps = {
         "record": record,
         "asr": lambda audio: transcribe(model, audio),
         "codex": lambda text: answer(text, context),
         "tts": lambda reply: synthesize(engine, reply),
-        "play": lambda audio: sd.play(*audio, blocking=True),
+        "play": play,
     }
     if args.mode == "n8n":
         from .voice_n8n import serve
-        serve(steps)
+        value = serve(steps)
     else:
         input("Press Enter to start recording...")
         value = None
         for name, action in steps.items():
             print(name, flush=True)
             value = action(value)
+    if args.review:
+        review_audio(sd, value)
 
 
 def cli():
