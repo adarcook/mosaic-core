@@ -13,6 +13,7 @@ import tempfile
 
 MODEL = "ivrit-ai/whisper-large-v3-turbo-ct2"
 RATE = 16000
+MAX_SECONDS = 30 * 60
 
 
 def load_asr():
@@ -155,10 +156,12 @@ def review_audio(sd, audio):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["preview", "check", "talk", "n8n"])
-    parser.add_argument("--seconds", type=int, choices=range(2, 301), metavar="2-300", default=8)
+    parser.add_argument("--seconds", type=int, default=8, help=f"Recording duration (2-{MAX_SECONDS})")
     parser.add_argument("--review", action="store_true",
                         help="Choose output before playback and replay in the terminal")
     args = parser.parse_args()
+    if not 2 <= args.seconds <= MAX_SECONDS:
+        parser.error(f"--seconds must be between 2 and {MAX_SECONDS}")
     if args.review and args.mode not in ("talk", "n8n"):
         parser.error("--review requires talk or n8n")
     if args.mode in ("check", "preview"):

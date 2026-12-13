@@ -35,7 +35,7 @@
           ]
         },
         "options": {
-          "timeout": 420000
+          "timeout": 2100000
         }
       }
     },
@@ -61,7 +61,7 @@
           ]
         },
         "options": {
-          "timeout": 420000
+          "timeout": 2100000
         }
       }
     },

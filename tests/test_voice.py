@@ -194,12 +194,13 @@ def verify_workflow(steps):
         params = nodes[name]["parameters"]
         assert params["url"] == "http://127.0.0.1:18761/" + name
         assert params["method"] == "POST"
+        if name in ("record", "asr"):
+            assert params["options"]["timeout"] > voice.MAX_SECONDS * 1000
         previous = name
 
 
-
 @pytest.mark.parametrize("mode", ["talk", "n8n"])
-@pytest.mark.parametrize("seconds", [120, 300])
+@pytest.mark.parametrize("seconds", [120, 300, 600, 1800])
 def test_lecture_review(monkeypatch, mode, seconds):
     from unittest.mock import Mock
     from mosaic_core import voice_n8n
@@ -250,7 +251,7 @@ def test_lecture_review(monkeypatch, mode, seconds):
     assert all(call.args[0] is samples for call in sd.play.call_args_list)
 
 
-@pytest.mark.parametrize("seconds", ["1", "301"])
+@pytest.mark.parametrize("seconds", ["1", "1801"])
 def test_recording_bounds(monkeypatch, seconds):
     monkeypatch.setattr(voice.sys, "argv", ["voice", "talk", "--seconds", seconds])
     with pytest.raises(SystemExit) as error:
