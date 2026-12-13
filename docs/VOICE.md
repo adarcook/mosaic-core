@@ -1,6 +1,6 @@
 # Hebrew desktop voice experiment · Windows 11
 
-Talk and n8n use one turn per process. Lecture keeps listening between questions. Type a fresh context, speak, then hear a short answer. The local microphone feeds ivrit-ai CT2 on CUDA. Codex CLI processes the text. BlueTTS 2.5 and RenikudPlus run locally on CPU and play through the Windows default output. No VoiceBox server, voice profile or cloning is involved. Existing VoiceBox data stays untouched. The experiment is independent of Android, Firebase and the memory roadmap.
+Talk and n8n use one turn per process. Lecture keeps listening between questions. Type a fresh context, speak, then hear a short answer. The local microphone feeds ivrit-ai CT2 on CUDA. Codex CLI processes the text. BlueTTS 2.5 and RenikudPlus run locally on CPU and play through the selected lecture output or the Windows default in other modes. No VoiceBox server, voice profile or cloning is involved. Existing VoiceBox data stays untouched. The experiment is independent of Android, Firebase and the memory roadmap.
 
 ## Upgrade an existing voice checkout
 
@@ -50,12 +50,12 @@ Press Enter in talk, wait for Speak now, record for the selected duration and li
 .\.venv\Scripts\python.exe -X utf8 -m mosaic_core.voice lecture
 ```
 
-Enter a fresh context such as “הרצאה על השערת רימן. התמקד בקשר שבין האפסים של פונקציית זטא להתפלגות המספרים הראשוניים, רק אם המרצה הזכיר אותו.” Capture starts at Listening. Use only where recording and sending the transcript to Codex are allowed.
+Enter a fresh context such as “הרצאה על השערת רימן. התמקד בקשר שבין האפסים של פונקציית זטא להתפלגות המספרים הראשוניים, רק אם המרצה הזכיר אותו.” Select a microphone and speaker once per lecture. Enter accepts the listed default. A two-second local input check measures peak level and discards the sample. Silence prompts another selection. A nonzero level does not guarantee speech. The choices affect only this process. Lecture capture starts at Listening. Use only where recording and sending the transcript to Codex are allowed.
 
 - Enter requests one question. The ASR worker processes 12-second chunks, flushes pending audio up to the last delivered half-second block and sends the accumulated transcript and context to Codex. No previous generated answers are added. Every request resends the transcript. Very long lectures may exceed model context or time limits.
-- The stream stays open during generation and review. Questions play automatically on the default output. Set headphones as the Windows default before starting for private listening. Enter repeats and q leaves review. At the listening prompt, Enter asks again and q ends the session. Ctrl+C cancels. A request already sent cannot be recalled.
+- The stream stays open during generation and review. Questions and replays play automatically on the chosen speaker. Select headphones instead for private listening. Enter repeats and q leaves review. At the listening prompt, Enter asks again and q ends the session. Ctrl+C cancels. A request already sent cannot be recalled.
 - There is no fixed duration. Pending raw audio is bounded to about a minute plus the current chunk. Overrun or ASR failure stops capture with a warning. Press Enter to leave a pending prompt. No file or recovery checkpoint is written. Exiting discards unsent audio and text.
-- Chunk boundaries may split words. The microphone may pick up speaker playback. Use headphones and ensure the mic hears the lecturer. This mode does not use n8n or --seconds.
+- Chunk boundaries may split words. The microphone may pick up speaker playback. Ensure the mic hears the lecturer. Audio routed only to headphones is not captured internally. This mode does not use n8n or --seconds.
 
 ## Fixed-duration lecture review
 

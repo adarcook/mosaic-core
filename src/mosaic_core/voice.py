@@ -141,6 +141,60 @@ def review_audio(sd, audio):
             sd.play(*audio, blocking=True)
 
 
+def setup_lecture_audio(sd):
+    """Set process-local defaults once for capture, playback and replays."""
+    import numpy as np
+
+    devices = sd.query_devices()
+    hosts = sd.query_hostapis()
+
+    def choose(kind, label):
+        options = {i: d for i, d in enumerate(devices) if d[f"max_{kind}_channels"] > 0}
+        if not options:
+            raise RuntimeError(f"No {kind} devices found.")
+        default = sd.default.device[kind]
+        print(label)
+        for index, device in options.items():
+            host = hosts[device["hostapi"]]["name"]
+            print(f"  {index}: {device['name']} ({host})")
+        while True:
+            choice = input(f"{label} number [Enter = {default}]: ").strip()
+            if not choice and default in options:
+                return default
+            if choice.isdecimal() and int(choice) in options:
+                return int(choice)
+            print("Choose a number from the list.")
+
+    while True:
+        mic = choose("input", "Microphone")
+        try:
+            print("Checking input for 2 seconds. Let the microphone hear the lecture...", flush=True)
+            sample = sd.rec(2 * RATE, device=mic, channels=1, samplerate=RATE,
+                            dtype="float32", blocking=True)
+        except (sd.PortAudioError, ValueError) as error:
+            print(f"Cannot record: {error}")
+            continue
+        peak = float(np.max(np.abs(sample)))
+        if not peak:
+            print("Silent input. Check mute or choose another microphone.")
+            continue
+        print(f"Peak: {20 * np.log10(peak):.1f} dBFS (level only, not speech detection)")
+        if peak < 0.003 and input("Very quiet. Enter to retry, c to continue: ").lower() != "c":
+            continue
+        break
+
+    while True:
+        speaker = choose("output", "Speaker")
+        try:
+            sd.check_output_settings(device=speaker, channels=1, samplerate=44100,
+                                     dtype="float32")
+            break
+        except (sd.PortAudioError, ValueError) as error:
+            print(f"Cannot play on this output: {error}")
+    sd.default.device = mic, speaker
+    print("Input:", devices[mic]["name"])
+
+
 def lecture_session(sd, model, engine, context):
     """One capture stream, one ASR worker. A queued Future marks each question boundary."""
     import numpy as np
@@ -254,6 +308,8 @@ def main():
             "New context (situation, goal, feedback). Sent to Codex with speech: "
         ))
     import sounddevice as sd
+    if args.mode == "lecture":
+        setup_lecture_audio(sd)
     print("Output:", sd.query_devices(kind="output")["name"])
     if args.mode == "preview":
         sd.play(*synthesize(load_tts(), "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"),
@@ -262,7 +318,8 @@ def main():
 
     subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)
     sd.check_input_settings(channels=1, samplerate=RATE, dtype="float32")
-    sd.check_output_settings(channels=1)
+    if args.mode != "lecture":
+        sd.check_output_settings(channels=1)
     model = load_asr()
     engine = load_tts()
     if args.mode == "lecture":

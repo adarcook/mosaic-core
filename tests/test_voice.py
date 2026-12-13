@@ -327,3 +327,29 @@ def test_lecture_worker_error_stops_question(monkeypatch):
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     with pytest.raises(RuntimeError, match="ASR failure"):
         voice.lecture_session(SimpleNamespace(InputStream=open_stream), None, None, "הרצאה")
+
+
+def test_lecture_selects_mic_and_speaker_once(monkeypatch):
+    from unittest.mock import Mock
+
+    inputs = iter(["", "1", "3"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(inputs))
+    devices = [dict(name=name, hostapi=0, max_input_channels=int(i < 2),
+                    max_output_channels=int(i >= 2))
+               for i, name in enumerate(["muted", "headset mic", "headphones", "speakers"])]
+    sd = SimpleNamespace(
+        query_devices=lambda: devices, query_hostapis=lambda: [{"name": "MME"}],
+        default=SimpleNamespace(device={"input": 0, "output": 2}),
+        rec=Mock(side_effect=[np.zeros(10), np.ones(10) * 0.05]),
+        check_output_settings=Mock(), PortAudioError=RuntimeError,
+    )
+    voice.setup_lecture_audio(sd)
+    assert [call.kwargs["device"] for call in sd.rec.call_args_list] == [0, 1]
+    assert sd.default.device == (1, 3)
+    assert sd.check_output_settings.call_args.kwargs["device"] == 3
+    played = []
+    sd.play = lambda *args, **kwargs: played.append(sd.default.device)
+    commands = iter(["", "q"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
+    voice.review_audio(sd, (np.ones(10), 44100))
+    assert played == [(1, 3), (1, 3)]
