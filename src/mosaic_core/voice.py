@@ -156,6 +156,8 @@ def synthesize(engine, text):
         parts.append(samples)
     if not parts:
         raise RuntimeError("BlueTTS received no text.")
+    # Keep the output stream active past the last syllable on buffered devices.
+    parts.append(np.zeros(rate // 2, dtype="float32"))
     return np.concatenate(parts), rate
 
 
@@ -324,7 +326,11 @@ def main():
     parser.add_argument("--seconds", type=int, help=f"Recording duration (2-{MAX_SECONDS})")
     parser.add_argument("--review", action="store_true",
                         help="Allow Enter to replay on the default output")
+    parser.add_argument("--prompt-text", action="store_true",
+                        help="Type a local preview sentence without calling Codex")
     args = parser.parse_args()
+    if args.prompt_text and args.mode != "preview":
+        parser.error("--prompt-text requires preview")
     if args.mode == "lecture":
         if args.seconds is not None:
             parser.error("lecture runs until q. Omit --seconds.")
@@ -346,8 +352,12 @@ def main():
         setup_lecture_audio(sd)
     print("Output:", sd.query_devices(kind="output")["name"])
     if args.mode == "preview":
-        sd.play(*synthesize(load_tts(), "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"),
-                blocking=True)
+        text = "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"
+        if args.prompt_text:
+            text = input("Preview text: ").strip()
+            if not text:
+                parser.error("Preview text is required")
+        sd.play(*synthesize(load_tts(), text), blocking=True)
         return
 
     subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)

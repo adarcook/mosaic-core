@@ -13,6 +13,8 @@ $python = ".\.venv\Scripts\python.exe"
 & $python -m mosaic_core.voice preview
 ```
 
+Use `& $python -m mosaic_core.voice preview --prompt-text` to paste a specific sentence for local playback without Codex. The output includes 500 ms of trailing silence to accommodate buffered devices. This cannot restore words omitted during synthesis.
+
 Preview speaks a fixed Hebrew sentence and prints the selected speaker. It never calls Codex, starts the microphone or loads Whisper. The first run downloads roughly 1.5 GB of TTS assets into the Hugging Face cache. Wait for downloads to finish. If silent, check the printed Windows output and volume mixer, select the intended default device and run preview again. List devices with `& $python -m sounddevice`. Old --profile and --port arguments no longer apply.
 
 ## First install only

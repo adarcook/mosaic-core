@@ -93,7 +93,9 @@ def test_hebrew_synthesis():
         return np.ones(80), 24000
 
     samples, rate = voice.synthesize(SimpleNamespace(synthesize=speak), "שלום")
-    assert len(samples) == 80 and rate == 24000
+    assert rate == 24000
+    np.testing.assert_array_equal(samples[:80], np.ones(80))
+    np.testing.assert_array_equal(samples[80:], np.zeros(rate // 2))
 
 
 @pytest.mark.parametrize("samples", [[], [0, 0], [np.nan], [np.inf]])
@@ -370,8 +372,9 @@ def test_long_question_plays_through_last_word(monkeypatch):
     assert len(chunks) > 1 and all(len(c) <= 96 for c in chunks)
     assert " ".join(chunks) == question
     assert chunks[0].endswith(",")
-    assert audio[0][-1] == len(chunks)
-    assert len(audio[0]) == 100 * (2 * len(chunks) - 1)
+    speech_end = 100 * (2 * len(chunks) - 1)
+    assert audio[0][speech_end - 1] == len(chunks)
+    np.testing.assert_array_equal(audio[0][speech_end:], np.zeros(500))
     played = []
     sd = SimpleNamespace(play=lambda samples, rate, blocking: played.append(samples), get_status=lambda: None)
     commands = iter(["", "q"])
@@ -386,3 +389,21 @@ def test_playback_warns_of_dropped_audio(monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda _: "q")
     voice.review_audio(sd, (np.ones(80), 24000))
     assert "Output underflow" in capsys.readouterr().out
+
+@pytest.mark.parametrize("rate", [24000, 44100])
+def test_custom_preview_preserves_last_sample(monkeypatch, rate):
+    question = "איך נוכל לדעת שהיא עובדת אם עדיין לא בדקנו אותה?"
+    def speak(text, lang):
+        assert text == question and lang == "he"
+        return np.array([0, 0.75], dtype="float32"), rate
+
+    played = []
+    sd = SimpleNamespace(query_devices=lambda kind: {"name": "speaker"},
+                         play=lambda samples, hz, blocking: played.append(samples))
+    monkeypatch.setitem(voice.sys.modules, "sounddevice", sd)
+    monkeypatch.setattr(voice.sys, "argv", ["voice", "preview", "--prompt-text"])
+    monkeypatch.setattr("builtins.input", lambda prompt: question)
+    monkeypatch.setattr(voice, "load_tts", lambda: SimpleNamespace(synthesize=speak))
+    voice.main()
+    assert len(played) == 1 and played[0][1] == 0.75
+    np.testing.assert_array_equal(played[0][2:], np.zeros(rate // 2))
