@@ -121,24 +121,57 @@ def load_tts():
     return BlueTTS(onnx_dir=str(root), style_json=str(root / style), renikud_path=renikud)
 
 
+def speech_chunks(text, limit=96):
+    """BlueTTS splits sentences but can pass a whole long question to one inference."""
+    remaining = " ".join(text.split())
+    while len(remaining) > limit:
+        # Prefer a natural pause in the latter half, then the last word boundary.
+        end = remaining.rfind(" ", 0, limit + 1)
+        if end < 0:
+            end = limit
+        for i in range(end, limit // 2, -1):
+            if remaining[i] == " " and remaining[i - 1] in ",;:.?!":
+                end = i
+                break
+        yield remaining[:end]
+        remaining = remaining[end:].lstrip()
+    if remaining:
+        yield remaining
+
+
 def synthesize(engine, text):
     import numpy as np
 
-    samples, rate = engine.synthesize(text, lang="he")
-    if not samples.size or not samples.any() or not np.isfinite(samples).all():
-        raise RuntimeError("BlueTTS returned empty, silent or invalid audio.")
-    return samples, rate
+    parts = []
+    rate = None
+    for chunk in speech_chunks(text):
+        samples, chunk_rate = engine.synthesize(chunk, lang="he")
+        if not samples.size or not samples.any() or not np.isfinite(samples).all():
+            raise RuntimeError("BlueTTS returned empty, silent or invalid audio.")
+        if parts:
+            if chunk_rate != rate:
+                raise RuntimeError("BlueTTS changed sample rate between chunks.")
+            parts.append(np.zeros(rate // 10, dtype="float32"))
+        rate = chunk_rate
+        parts.append(samples)
+    if not parts:
+        raise RuntimeError("BlueTTS received no text.")
+    return np.concatenate(parts), rate
 
 
 def review_audio(sd, audio):
-    """Play immediately on the default output and reuse the same samples on Enter."""
-    sd.play(*audio, blocking=True)
+    """Play the entire assembled question and reuse it unchanged on Enter."""
+    print(f"Audio duration: {len(audio[0]) / audio[1]:.1f}s")
     while True:
+        sd.play(*audio, blocking=True)
+        status = sd.get_status()
+        if status and status.output_underflow:
+            print("Output underflow: playback dropped samples. Press Enter to replay.")
         choice = input("Enter to replay, q to leave review: ").strip().lower()
+        while choice not in ("", "q"):
+            choice = input("Enter or q: ").strip().lower()
         if choice == "q":
             return
-        if not choice:
-            sd.play(*audio, blocking=True)
 
 
 def setup_lecture_audio(sd):
@@ -259,6 +292,7 @@ def lecture_session(sd, model, engine, context):
         try:
             print("Generating question...", flush=True)
             reply = answer(text, context, lecture=True)
+            print("Question:", reply, flush=True)
             review_audio(sd, synthesize(engine, reply))
         except (RuntimeError, subprocess.TimeoutExpired, sd.PortAudioError) as error:
             print(f"Question failed: {error}. Press Enter to retry.")

@@ -207,7 +207,7 @@ def test_lecture_review(monkeypatch, mode, seconds):
 
     sd = SimpleNamespace(query_devices=lambda kind: {"name": "default"},
                          check_input_settings=Mock(), check_output_settings=Mock(),
-                         rec=Mock(return_value=np.zeros(10)), play=Mock())
+                         rec=Mock(return_value=np.zeros(10)), play=Mock(), get_status=lambda: None)
     monkeypatch.setitem(voice.sys.modules, "sounddevice", sd)
     monkeypatch.setattr(voice.sys, "argv", ["voice", mode, "--seconds", str(seconds), "--review"])
     monkeypatch.setattr(voice, "codex_command", lambda: ["codex"])
@@ -348,8 +348,41 @@ def test_lecture_selects_mic_and_speaker_once(monkeypatch):
     assert sd.default.device == (1, 3)
     assert sd.check_output_settings.call_args.kwargs["device"] == 3
     played = []
+    sd.get_status = lambda: None
     sd.play = lambda *args, **kwargs: played.append(sd.default.device)
     commands = iter(["", "q"])
     monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
     voice.review_audio(sd, (np.ones(10), 44100))
     assert played == [(1, 3), (1, 3)]
+
+
+def test_long_question_plays_through_last_word(monkeypatch):
+    question = ("אם כל האפסים הלא טריוויאליים נמצאים על הקו הקריטי, "
+                "כיצד המידע הזה מאפשר לנו לשפר את ההערכה של מספר הראשוניים "
+                "עד גבול נתון, ומה עדיין לא נוכל להסיק על הפער בין שני ראשוניים עוקבים?")
+    chunks = []
+
+    def speak(text, lang):
+        chunks.append(text)
+        return np.full(100, len(chunks), dtype="float32"), 1000
+
+    audio = voice.synthesize(SimpleNamespace(synthesize=speak), question)
+    assert len(chunks) > 1 and all(len(c) <= 96 for c in chunks)
+    assert " ".join(chunks) == question
+    assert chunks[0].endswith(",")
+    assert audio[0][-1] == len(chunks)
+    assert len(audio[0]) == 100 * (2 * len(chunks) - 1)
+    played = []
+    sd = SimpleNamespace(play=lambda samples, rate, blocking: played.append(samples), get_status=lambda: None)
+    commands = iter(["", "q"])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(commands))
+    voice.review_audio(sd, audio)
+    assert len(played) == 2 and played[0] is played[1] is audio[0]
+
+
+def test_playback_warns_of_dropped_audio(monkeypatch, capsys):
+    sd = SimpleNamespace(play=lambda *args, **kw: None,
+                         get_status=lambda: SimpleNamespace(output_underflow=True))
+    monkeypatch.setattr("builtins.input", lambda _: "q")
+    voice.review_audio(sd, (np.ones(80), 24000))
+    assert "Output underflow" in capsys.readouterr().out
