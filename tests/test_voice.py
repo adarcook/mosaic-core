@@ -205,9 +205,8 @@ def test_lecture_review(monkeypatch, mode, seconds):
     from unittest.mock import Mock
     from mosaic_core import voice_n8n
 
-    devices = [{"name": name, "max_output_channels": channels}
-               for name, channels in [("mic", 0), ("headset", 2), ("speaker", 2)]]
-    sd = SimpleNamespace(query_devices=lambda: devices, check_input_settings=Mock(),
+    sd = SimpleNamespace(query_devices=lambda kind: {"name": "default"},
+                         check_input_settings=Mock(), check_output_settings=Mock(),
                          rec=Mock(return_value=np.zeros(10)), play=Mock())
     monkeypatch.setitem(voice.sys.modules, "sounddevice", sd)
     monkeypatch.setattr(voice.sys, "argv", ["voice", mode, "--seconds", str(seconds), "--review"])
@@ -231,12 +230,9 @@ def test_lecture_review(monkeypatch, mode, seconds):
         yield "שאל שאלה אחת"
         if mode == "talk":
             yield ""
-        yield ""  # No first device selected.
-        yield "0"  # Input only.
-        sd.play.assert_not_called()
-        yield "1"
+        sd.play.assert_called_once_with(samples, 44100, blocking=True)
         yield ""
-        yield "2"
+        yield ""
         yield "q"
 
     inputs = responses()
@@ -247,7 +243,8 @@ def test_lecture_review(monkeypatch, mode, seconds):
     voice.transcribe.assert_called_once()
     voice.answer.assert_called_once()
     voice.synthesize.assert_called_once()
-    assert [call.kwargs["device"] for call in sd.play.call_args_list] == [1, 1, 2]
+    assert sd.play.call_count == 3
+    assert all("device" not in call.kwargs for call in sd.play.call_args_list)
     assert all(call.args[0] is samples for call in sd.play.call_args_list)
 
 

@@ -131,35 +131,14 @@ def synthesize(engine, text):
 
 
 def review_audio(sd, audio):
-    """Require an explicit first output. Replay only the already synthesized audio."""
-    outputs = {i: d["name"] for i, d in enumerate(sd.query_devices())
-               if d["max_output_channels"] > 0}
-    if not outputs:
-        raise RuntimeError("No output device available.")
-    for number, name in outputs.items():
-        print(f"{number}: {name}")
-    last = None
+    """Play immediately on the default output and reuse the same samples on Enter."""
+    sd.play(*audio, blocking=True)
     while True:
-        prompt = "Output number or q to quit: " if last is None else (
-            f"Enter to replay on {last}, another output number, or q to quit: "
-        )
-        choice = input(prompt).strip().lower()
+        choice = input("Enter to replay, q to leave review: ").strip().lower()
         if choice == "q":
             return
-        if not choice and last is not None:
-            device = last
-        elif choice.isdecimal() and int(choice) in outputs:
-            device = int(choice)
-        else:
-            print("Choose a listed output number.")
-            continue
-        try:
-            print(f"Playing on {outputs[device]}")
-            sd.play(*audio, device=device, blocking=True)
-            last = device
-        except (sd.PortAudioError, ValueError) as error:
-            print(f"Playback failed: {error}")
-            last = None
+        if not choice:
+            sd.play(*audio, blocking=True)
 
 
 def lecture_session(sd, model, engine, context):
@@ -256,7 +235,7 @@ def main():
     parser.add_argument("mode", choices=["preview", "check", "talk", "n8n", "lecture"])
     parser.add_argument("--seconds", type=int, help=f"Recording duration (2-{MAX_SECONDS})")
     parser.add_argument("--review", action="store_true",
-                        help="Choose output before playback and replay in the terminal")
+                        help="Allow Enter to replay on the default output")
     args = parser.parse_args()
     if args.mode == "lecture":
         if args.seconds is not None:
@@ -275,8 +254,7 @@ def main():
             "New context (situation, goal, feedback). Sent to Codex with speech: "
         ))
     import sounddevice as sd
-    if not args.review:
-        print("Output:", sd.query_devices(kind="output")["name"])
+    print("Output:", sd.query_devices(kind="output")["name"])
     if args.mode == "preview":
         sd.play(*synthesize(load_tts(), "שלום, קוראים לי מוזאיק. איך אפשר לעזור לך היום?"),
                 blocking=True)
@@ -284,8 +262,7 @@ def main():
 
     subprocess.run(codex_command() + ["login", "status"], check=True, timeout=15)
     sd.check_input_settings(channels=1, samplerate=RATE, dtype="float32")
-    if not args.review:
-        sd.check_output_settings(channels=1)
+    sd.check_output_settings(channels=1)
     model = load_asr()
     engine = load_tts()
     if args.mode == "lecture":

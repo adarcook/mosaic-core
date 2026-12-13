@@ -53,7 +53,7 @@ Press Enter in talk, wait for Speak now, record for the selected duration and li
 Enter a fresh context such as “הרצאה על השערת רימן. התמקד בקשר שבין האפסים של פונקציית זטא להתפלגות המספרים הראשוניים, רק אם המרצה הזכיר אותו.” Capture starts at Listening. Use only where recording and sending the transcript to Codex are allowed.
 
 - Enter requests one question. The ASR worker processes 12-second chunks, flushes pending audio up to the last delivered half-second block and sends the accumulated transcript and context to Codex. No previous generated answers are added. Every request resends the transcript. Very long lectures may exceed model context or time limits.
-- The stream stays open during generation and review. Choose headphones first. Enter repeats, another device number plays there, q leaves review. At the listening prompt, Enter asks again and q ends the session. Ctrl+C cancels. A request already sent cannot be recalled.
+- The stream stays open during generation and review. Questions play automatically on the default output. Set headphones as the Windows default before starting for private listening. Enter repeats and q leaves review. At the listening prompt, Enter asks again and q ends the session. Ctrl+C cancels. A request already sent cannot be recalled.
 - There is no fixed duration. Pending raw audio is bounded to about a minute plus the current chunk. Overrun or ASR failure stops capture with a warning. Press Enter to leave a pending prompt. No file or recovery checkpoint is written. Exiting discards unsent audio and text.
 - Chunk boundaries may split words. The microphone may pick up speaker playback. Use headphones and ensure the mic hears the lecturer. This mode does not use n8n or --seconds.
 
@@ -65,9 +65,9 @@ Enter a fresh context such as “הרצאה על השערת רימן. התמקד
 
 Enter a fresh context such as “הקשב למקטע על השערת רימן. נסח שאלה אחת קצרה למרצה על טענה שנאמרה במקטע, בלי לענות עליה. אם חסר מידע, אמור זאת.” Use only where recording and sending the transcript to Codex are permitted. The default microphone must hear the lecture. Recording runs for the entire interval before transcription begins.
 
-With --review nothing plays automatically. Select headphones by their listed output number. Enter repeats on the last successful device. Choose a speaker number to play publicly. Each selection plays immediately. Use q to exit and release the in-memory audio. Replays never re-record, contact Codex or synthesize again. This does not inject audio into a meeting microphone.
+With --review the first playback is automatic on the default output. Enter repeats it. Use q to exit and release the in-memory audio. Replays never re-record, contact Codex or synthesize again. This does not inject audio into a meeting microphone.
 
-The same flags work with n8n. The play node hands off to the local terminal and the workflow closes before selection, so the replay prompt has no HTTP timeout. Reimport docs/voice.n8n.json for longer turns. The previous record and asr requests timed out after 7 minutes each. The new timeout is 35 minutes per request. Allow enough time for the full workflow in your local n8n settings.
+The same flags work with n8n. The play node hands off to the local terminal and the workflow closes before playback, so the replay prompt has no HTTP timeout. Reimport docs/voice.n8n.json for longer turns. The previous record and asr requests timed out after 7 minutes each. The new timeout is 35 minutes per request. Allow enough time for the full workflow in your local n8n settings.
 
 ## Local n8n
 
