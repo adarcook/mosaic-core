@@ -1,6 +1,6 @@
 # Mosaic Core
 
-Mosaic Core is the local personal-intelligence layer of the Mosaic ecosystem. Phase 1 runs directly on the Windows 11 home computer and consumes versioned contracts from the `mosaic-contracts` Git submodule.
+Mosaic Core is an existing optional local processing and analysis foundation. It is not the authoritative Pixel memory store and not a prerequisite for the current Personal Second Brain P0. Read the [single live task](https://github.com/adarcook/mosaic-docs/blob/main/engineering/CURRENT_TASK.md) for current product direction. Main is the working baseline. The Windows setup below remains available for Core-specific work, not a required step for the Pixel demo. Core consumes versioned contracts from the `mosaic-contracts` submodule.
 
 ## Windows 11 installation
 
@@ -28,36 +28,9 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 
 This does not permanently change the machine-wide execution policy.
 
-## Test the current pull request before merge
+## Install the merged Windows foundation
 
-PR #1 is currently on branch `agent/windows-contract-foundation`. To test that exact code on the Windows 11 Core computer:
-
-```powershell
-cd C:\path\where\you\keep\projects
-
-git clone --branch agent/windows-contract-foundation --recurse-submodules `
-  https://github.com/adarcook/mosaic-core.git
-
-cd mosaic-core
-.\scripts\setup-windows.ps1
-```
-
-The setup script will:
-
-1. verify Git and Python 3.12;
-2. initialize and update Git submodules;
-3. create `.venv` when it does not exist;
-4. upgrade `pip`;
-5. install Mosaic Core and its development dependencies;
-6. load and validate the schemas from `mosaic-contracts`;
-7. validate the canonical contract examples;
-8. run the pytest test suite.
-
-A successful run ends without a PowerShell error and reports passing validation and tests.
-
-## Install after the pull request is merged
-
-After the Windows foundation is merged into `main`, use:
+For Core-only work, use main:
 
 ```powershell
 cd C:\path\where\you\keep\projects
@@ -82,16 +55,7 @@ git submodule update --init --recursive
 .\scripts\setup-windows.ps1
 ```
 
-To test the PR branch in an existing clone:
-
-```powershell
-git fetch origin
-git switch agent/windows-contract-foundation
-git pull --ff-only origin agent/windows-contract-foundation
-git submodule sync --recursive
-git submodule update --init --recursive
-.\scripts\setup-windows.ps1
-```
+Use old branches only as historical references; the Windows foundation PR #1 is already merged.
 
 ## Manual environment activation
 
